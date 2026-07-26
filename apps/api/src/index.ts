@@ -34,7 +34,7 @@ app.get('/api/dashboard/stats', async (req, res) => {
     const activeLoans = await prisma.loan.count({ where: { status: 'ACTIVE' } });
     
     const loans = await prisma.loan.findMany({ select: { outstandingAmount: true } });
-    const totalOutstanding = loans.reduce((sum, loan) => sum + loan.outstandingAmount, 0);
+    const totalOutstanding = loans.reduce((sum: any, loan: any) => sum + loan.outstandingAmount, 0);
 
     const devicesOnline = await prisma.device.count({ where: { status: 'ONLINE' } });
     const devicesOffline = await prisma.device.count({ where: { status: 'OFFLINE' } });
@@ -168,7 +168,7 @@ app.post('/api/payments', async (req, res) => {
     }
 
     // Process payment in a transaction
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx: any) => {
       // Create payment record
       const payment = await tx.payment.create({
         data: {
