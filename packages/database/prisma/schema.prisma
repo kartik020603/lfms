@@ -58,6 +58,7 @@ enum DeviceStatus {
   ONLINE
   OFFLINE
   RESTRICTED
+  UNINSTALL
 }
 
 model Device {

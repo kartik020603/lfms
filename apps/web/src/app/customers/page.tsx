@@ -20,19 +20,29 @@ export default function CustomersPage() {
 
   const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://lfms-api.vercel.app';
 
-  const fetchData = async () => {
+  const fetchCustomers = async () => {
     try {
-      const custRes = await fetch(`${API_URL}/api/customers`);
-      const custData = await custRes.json();
-      setCustomers(custData);
-    } catch (e) {
-      console.error(e);
+      const res = await fetch(`${API_URL}/api/customers`);
+      const data = await res.json();
+      setCustomers(data);
+    } catch (error) {
+      console.error(error);
     }
   };
 
   useEffect(() => {
-    fetchData();
+    fetchCustomers();
   }, []);
+
+  const handleDelete = async (id: string) => {
+    if (!confirm("Are you sure you want to delete this customer? This will permanently uninstall the Agent from their laptops!")) return;
+    try {
+      await fetch(`${API_URL}/api/customers/${id}`, { method: 'DELETE' });
+      fetchCustomers();
+    } catch (error) {
+      console.error(error);
+    }
+  };
 
   const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +54,7 @@ export default function CustomersPage() {
       });
       setIsAddModalOpen(false);
       setFormData({ name: '', mobileNumber: '', aadhaarNumber: '', address: '', deviceBrand: '', deviceModel: '', deviceSerial: '', outstandingAmount: '' });
-      fetchData();
+      fetchCustomers();
     } catch (e) {
       console.error(e);
     }
@@ -65,7 +75,7 @@ export default function CustomersPage() {
       });
       setIsEditModalOpen(false);
       setCurrentCustomer(null);
-      fetchData();
+      fetchCustomers();
     } catch (e) {
       console.error(e);
     }
@@ -86,7 +96,7 @@ export default function CustomersPage() {
       await fetch(`${API_URL}/api/devices/${deviceId}/${action}`, {
         method: 'POST'
       });
-      fetchData();
+      fetchCustomers();
     } catch (e) {
       console.error(e);
     }
@@ -135,49 +145,62 @@ export default function CustomersPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {paginatedCustomers.map((c: any) => {
-                const device = c.devices?.[0];
-                const loan = c.loans?.[0];
-                const isRestricted = device?.status === 'RESTRICTED';
-                
-                return (
-                  <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
-                    <td className="px-6 py-4 font-medium text-slate-900 dark:text-white">{c.name}</td>
-                    <td className="px-6 py-4 text-slate-600 dark:text-slate-300">{c.mobileNumber}</td>
-                    <td className="px-6 py-4 text-slate-600 dark:text-slate-300">
-                      {device ? (
-                        <div className="flex flex-col gap-1">
-                          <span>{device.brand} {device.model}</span>
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold w-fit ${
-                            device.status === 'ONLINE' ? 'bg-green-100 text-green-700' :
-                            device.status === 'OFFLINE' ? 'bg-gray-100 text-gray-700' :
-                            'bg-red-100 text-red-700'
-                          }`}>{device.status}</span>
-                        </div>
-                      ) : 'No Device'}
-                    </td>
-                    <td className="px-6 py-4 font-semibold text-slate-900 dark:text-white">
-                      {loan ? `₹${loan.outstandingAmount.toLocaleString()}` : 'N/A'}
-                    </td>
-                    <td className="px-6 py-4 text-right flex justify-end gap-2 items-center h-full pt-6">
-                      <button onClick={() => openEditModal(c)} className="text-xs px-3 py-1 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-md font-medium transition-colors">
-                        Edit
-                      </button>
-                      {device && (
-                        <button 
-                          onClick={() => handleLockUnlock(device.id, isRestricted)}
-                          className={`text-xs px-3 py-1 rounded-md font-medium transition-colors ${
-                            isRestricted 
-                            ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400' 
-                            : 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400'
-                          }`}
-                        >
-                          {isRestricted ? 'Unlock Device' : 'Lock Device'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                )
+              {paginatedCustomers.flatMap((c: any) => {
+                const loans = c.loans?.[0];
+                const devices = c.devices && c.devices.length > 0 ? c.devices : [null];
+
+                return devices.map((device: any, index: number) => {
+                  const isRestricted = device?.status === 'RESTRICTED';
+                  
+                  return (
+                    <tr key={`${c.id}-${device?.id || index}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                      <td className="px-6 py-4 font-medium text-slate-900 dark:text-white">
+                        {index === 0 ? c.name : <span className="text-slate-400">↳ {c.name}</span>}
+                      </td>
+                      <td className="px-6 py-4 text-slate-600 dark:text-slate-300">{index === 0 ? c.mobileNumber : ''}</td>
+                      <td className="px-6 py-4 text-slate-600 dark:text-slate-300">
+                        {device ? (
+                          <div className="flex flex-col gap-1">
+                            <span className="font-mono text-xs">{device.serialNumber}</span>
+                            <span>{device.brand} {device.model}</span>
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold w-fit ${
+                              device.status === 'ONLINE' ? 'bg-green-100 text-green-700' :
+                              device.status === 'OFFLINE' ? 'bg-gray-100 text-gray-700' :
+                              'bg-red-100 text-red-700'
+                            }`}>{device.status}</span>
+                          </div>
+                        ) : 'No Device'}
+                      </td>
+                      <td className="px-6 py-4 font-semibold text-slate-900 dark:text-white">
+                        {index === 0 && loans ? `₹${loans.outstandingAmount.toLocaleString()}` : ''}
+                      </td>
+                      <td className="px-6 py-4 text-right flex justify-end gap-2 items-center h-full pt-6">
+                        {index === 0 && (
+                          <button onClick={() => openEditModal(c)} className="text-xs px-3 py-1 bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 rounded-md font-medium transition-colors">
+                            Edit
+                          </button>
+                        )}
+                        {index === 0 && (
+                          <button onClick={() => handleDelete(c.id)} className="text-xs px-3 py-1 bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400 rounded-md font-medium transition-colors">
+                            Delete
+                          </button>
+                        )}
+                        {device && (
+                          <button 
+                            onClick={() => handleLockUnlock(device.id, isRestricted)}
+                            className={`text-xs px-3 py-1 rounded-md font-medium transition-colors ${
+                              isRestricted 
+                              ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400' 
+                              : 'bg-red-100 text-red-700 hover:bg-red-200 dark:bg-red-900/30 dark:text-red-400'
+                            }`}
+                          >
+                            {isRestricted ? 'Unlock Device' : 'Lock Device'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                });
               })}
             </tbody>
           </table>

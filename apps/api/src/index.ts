@@ -74,6 +74,56 @@ app.get('/api/customers', async (req, res) => {
   }
 });
 
+app.get('/api/customers/:id', async (req, res) => {
+  try {
+    const customer = await prisma.customer.findUnique({
+      where: { id: req.params.id },
+      include: {
+        loans: { include: { payments: true } },
+        devices: true
+      }
+    });
+    if (!customer) return res.status(404).json({ error: "Customer not found" });
+    res.json(customer);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete('/api/customers/:id', async (req, res) => {
+  try {
+    const customerId = req.params.id;
+    
+    await prisma.$transaction(async (tx: any) => {
+      // 1. Mark all devices owned by this customer as UNINSTALL
+      await tx.device.updateMany({
+        where: { customerId: customerId },
+        data: { 
+          status: 'UNINSTALL',
+          customerId: null, // Unlink it so the customer can be deleted
+          loanId: null
+        }
+      });
+
+      // 2. Delete all payments for this customer's loans
+      const loans = await tx.loan.findMany({ where: { customerId } });
+      for (const loan of loans) {
+        await tx.payment.deleteMany({ where: { loanId: loan.id } });
+      }
+
+      // 3. Delete all loans for this customer
+      await tx.loan.deleteMany({ where: { customerId } });
+
+      // 4. Finally, delete the customer
+      await tx.customer.delete({ where: { id: customerId } });
+    });
+
+    res.json({ success: true, message: "Customer deleted and devices set to self-destruct." });
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.post('/api/customers', async (req, res) => {
   try {
     const { name, mobileNumber, aadhaarNumber, address, deviceBrand, deviceModel, deviceSerial, outstandingAmount } = req.body;

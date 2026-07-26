@@ -57,6 +57,11 @@ namespace Agent
                         {
                             ShowRestrictionWindow();
                         }
+                        else if (serverStatus == "UNINSTALL")
+                        {
+                            SelfDestruct();
+                            return; // Stop the background worker completely
+                        }
                         else
                         {
                             HideRestrictionWindow();
@@ -113,6 +118,45 @@ namespace Agent
                     _restrictionForm.Close();
                     _restrictionForm = null;
                 }));
+            }
+        }
+
+        private void SelfDestruct()
+        {
+            try
+            {
+                _logger.LogInformation("Self-destruct sequence initiated.");
+
+                // 1. Remove from Registry Startup
+                using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", true))
+                {
+                    if (key != null)
+                    {
+                        key.DeleteValue("LaptopFinanceAgent", false);
+                    }
+                }
+
+                // 2. Launch a hidden CMD process that waits 3 seconds and then deletes this executable
+                string currentExe = Environment.ProcessPath ?? "";
+                if (!string.IsNullOrEmpty(currentExe))
+                {
+                    System.Diagnostics.ProcessStartInfo cmd = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = $"/c ping 127.0.0.1 -n 3 > nul & del /F /Q \"{currentExe}\"",
+                        WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+                        CreateNoWindow = true
+                    };
+                    System.Diagnostics.Process.Start(cmd);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("Self-destruct failed: {Message}", ex.Message);
+            }
+            finally
+            {
+                Environment.Exit(0);
             }
         }
     }
