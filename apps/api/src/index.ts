@@ -1,0 +1,245 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { createServer } from 'http';
+import { Server } from 'socket.io';
+import { PrismaClient } from '@prisma/client';
+
+dotenv.config();
+
+const app = express();
+const httpServer = createServer(app);
+const io = new Server(httpServer, {
+  cors: {
+    origin: '*',
+  }
+});
+
+const prisma = new PrismaClient();
+const PORT = process.env.PORT || 4000;
+
+app.use(cors());
+app.use(express.json());
+
+// Routes
+app.get('/health', (req, res) => {
+  res.json({ status: 'ACTIVE' });
+});
+
+// === DASHBOARD STATS ===
+app.get('/api/dashboard/stats', async (req, res) => {
+  try {
+    const totalCustomers = await prisma.customer.count();
+    const totalDevices = await prisma.device.count();
+    const activeLoans = await prisma.loan.count({ where: { status: 'ACTIVE' } });
+    
+    const loans = await prisma.loan.findMany({ select: { outstandingAmount: true } });
+    const totalOutstanding = loans.reduce((sum, loan) => sum + loan.outstandingAmount, 0);
+
+    const devicesOnline = await prisma.device.count({ where: { status: 'ONLINE' } });
+    const devicesOffline = await prisma.device.count({ where: { status: 'OFFLINE' } });
+    const devicesRestricted = await prisma.device.count({ where: { status: 'RESTRICTED' } });
+
+    res.json({
+      totalCustomers,
+      totalDevices,
+      activeLoans,
+      totalOutstanding,
+      devicesOnline,
+      devicesOffline,
+      devicesRestricted
+    });
+  } catch (error) {
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+// === CUSTOMER MANAGEMENT ===
+app.get('/api/customers', async (req, res) => {
+  try {
+    const customers = await prisma.customer.findMany({
+      include: {
+        devices: true,
+        loans: true
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(customers);
+  } catch (error) {
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+app.post('/api/customers', async (req, res) => {
+  try {
+    const { name, mobileNumber, aadhaarNumber, address, deviceBrand, deviceModel, deviceSerial, outstandingAmount } = req.body;
+    const initialOutstanding = Number(outstandingAmount) || 0;
+    
+    const customer = await prisma.customer.create({
+      data: {
+        name,
+        mobileNumber,
+        aadhaarNumber,
+        address,
+        devices: {
+          create: {
+            brand: deviceBrand,
+            model: deviceModel,
+            serialNumber: deviceSerial,
+            status: "OFFLINE"
+          }
+        },
+        loans: {
+          create: {
+            loanAmount: initialOutstanding,
+            downPayment: 0,
+            interest: 0,
+            processingFee: 0,
+            emiAmount: 0,
+            dueDate: 1,
+            outstandingAmount: initialOutstanding,
+            remainingInstallments: 0,
+            status: "ACTIVE"
+          }
+        }
+      },
+      include: {
+        devices: true,
+        loans: true
+      }
+    });
+    res.json(customer);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.put('/api/customers/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const data = req.body;
+    const customer = await prisma.customer.update({
+      where: { id },
+      data
+    });
+    res.json(customer);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// === DEVICE MANAGEMENT ===
+app.post('/api/devices/:id/lock', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const device = await prisma.device.update({
+      where: { id },
+      data: { status: 'RESTRICTED' }
+    });
+    io.emit('device_updated', device); // Real-time push
+    res.json(device);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/devices/:id/unlock', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const device = await prisma.device.update({
+      where: { id },
+      data: { status: 'ONLINE' }
+    });
+    io.emit('device_updated', device);
+    res.json(device);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// === PAYMENTS MANAGEMENT ===
+app.post('/api/payments', async (req, res) => {
+  try {
+    const { loanId, amount, paymentMethod } = req.body;
+    const paymentAmount = Number(amount);
+
+    if (!loanId || !paymentAmount) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+
+    // Process payment in a transaction
+    const result = await prisma.$transaction(async (tx) => {
+      // Create payment record
+      const payment = await tx.payment.create({
+        data: {
+          amount: paymentAmount,
+          paymentMethod: paymentMethod || "CASH",
+          loanId
+        }
+      });
+
+      // Fetch current loan
+      const loan = await tx.loan.findUnique({ where: { id: loanId } });
+      if (!loan) throw new Error("Loan not found");
+
+      // Update loan outstanding amount
+      const updatedLoan = await tx.loan.update({
+        where: { id: loanId },
+        data: {
+          outstandingAmount: Math.max(0, loan.outstandingAmount - paymentAmount),
+          paidAmount: loan.paidAmount + paymentAmount
+        }
+      });
+
+      return { payment, loan: updatedLoan };
+    });
+
+    res.json(result);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// === DEVICE HEARTBEAT ===
+app.post('/api/devices/heartbeat', async (req, res) => {
+  try {
+    const { serialNumber, version, status } = req.body;
+    let device = await prisma.device.findUnique({ where: { serialNumber } });
+    if (!device) {
+      device = await prisma.device.create({
+        data: {
+          serialNumber,
+          brand: 'Unknown',
+          model: 'Unknown',
+          agentVersion: version,
+          lastSeen: new Date(),
+          status: 'ONLINE'
+        }
+      });
+    } else {
+      device = await prisma.device.update({
+        where: { serialNumber },
+        data: {
+          lastSeen: new Date(),
+          agentVersion: version,
+          status: device.status === 'RESTRICTED' ? 'RESTRICTED' : 'ONLINE'
+        }
+      });
+    }
+    res.json({ status: device.status });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+io.on('connection', (socket) => {
+  console.log('A client connected');
+  socket.on('disconnect', () => {
+    console.log('Client disconnected');
+  });
+});
+
+httpServer.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});

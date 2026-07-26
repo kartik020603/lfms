@@ -1,0 +1,8 @@
+{
+  "name": "laptop-finance-system",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
+}

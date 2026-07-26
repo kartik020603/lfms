@@ -1,0 +1,165 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  DEALER_OWNER
+  STAFF
+  COLLECTION_EXECUTIVE
+  READ_ONLY
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(STAFF)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  auditLogs AuditLog[]
+}
+
+model Customer {
+  id               String   @id @default(uuid())
+  photo            String?
+  name             String
+  fatherName       String?
+  mobileNumber     String
+  whatsappNumber   String?
+  email            String?
+  address          String
+  officeAddress    String?
+  occupation       String?
+  employer         String?
+  salary           Float?
+  aadhaarNumber    String   @unique
+  panNumber        String?
+  guarantorDetails String?
+  emergencyContact String?
+  agreementPdf     String?
+  signature        String?
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  loans    Loan[]
+  devices  Device[]
+}
+
+enum DeviceStatus {
+  ONLINE
+  OFFLINE
+  RESTRICTED
+}
+
+model Device {
+  id            String       @id @default(uuid())
+  brand         String
+  model         String
+  serialNumber  String       @unique
+  processor     String?
+  ram           String?
+  ssd           String?
+  windowsVersion String?
+  warranty      String?
+  purchasePrice Float?
+  sellingPrice  Float?
+  agentVersion  String?
+  lastSeen      DateTime     @default(now())
+  status        DeviceStatus @default(OFFLINE)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  customerId String?
+  customer   Customer? @relation(fields: [customerId], references: [id])
+  loanId     String?
+  loan       Loan?     @relation(fields: [loanId], references: [id])
+}
+
+enum LoanStatus {
+  ACTIVE
+  COMPLETED
+  DEFAULTED
+}
+
+model Loan {
+  id                   String     @id @default(uuid())
+  loanAmount           Float
+  downPayment          Float
+  interest             Float
+  processingFee        Float
+  emiAmount            Float
+  dueDate              Int        // Day of the month
+  paidAmount           Float      @default(0)
+  outstandingAmount    Float
+  lateFee              Float      @default(0)
+  remainingInstallments Int
+  status               LoanStatus @default(ACTIVE)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id])
+  devices    Device[]
+  payments   Payment[]
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CARD
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  amount        Float
+  paymentMethod PaymentMethod
+  receiptUrl    String?
+  createdAt     DateTime      @default(now())
+
+  loanId String
+  loan   Loan   @relation(fields: [loanId], references: [id])
+}
+
+model Inventory {
+  id           String   @id @default(uuid())
+  itemType     String   // LAPTOP, ACCESSORY
+  brand        String
+  model        String
+  serialNumber String?  @unique
+  purchasePrice Float
+  sellingPrice Float?
+  stock        Int      @default(1)
+  status       String   // IN_STOCK, SOLD, IN_REPAIR
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  action    String
+  details   String
+  createdAt DateTime @default(now())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+}
+
+model SupportTicket {
+  id          String   @id @default(uuid())
+  subject     String
+  description String
+  status      String   // OPEN, IN_PROGRESS, CLOSED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
