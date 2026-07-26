@@ -79,39 +79,65 @@ app.post('/api/customers', async (req, res) => {
     const { name, mobileNumber, aadhaarNumber, address, deviceBrand, deviceModel, deviceSerial, outstandingAmount } = req.body;
     const initialOutstanding = Number(outstandingAmount) || 0;
     
-    const customer = await prisma.customer.create({
-      data: {
-        name,
-        mobileNumber,
-        aadhaarNumber,
-        address,
-        devices: {
-          create: {
+    // Process in a transaction to handle existing devices properly
+    const customer = await prisma.$transaction(async (tx: any) => {
+      const newCustomer = await tx.customer.create({
+        data: {
+          name,
+          mobileNumber,
+          aadhaarNumber,
+          address,
+          loans: {
+            create: {
+              loanAmount: initialOutstanding,
+              downPayment: 0,
+              interest: 0,
+              processingFee: 0,
+              emiAmount: 0,
+              dueDate: 1,
+              outstandingAmount: initialOutstanding,
+              remainingInstallments: 0,
+              status: "ACTIVE"
+            }
+          }
+        },
+        include: { loans: true }
+      });
+
+      const activeLoan = newCustomer.loans[0];
+
+      // Handle the device (link if exists, create if not)
+      const existingDevice = await tx.device.findUnique({ where: { serialNumber: deviceSerial } });
+      
+      if (existingDevice) {
+        await tx.device.update({
+          where: { id: existingDevice.id },
+          data: {
+            brand: deviceBrand || existingDevice.brand,
+            model: deviceModel || existingDevice.model,
+            customerId: newCustomer.id,
+            loanId: activeLoan.id
+          }
+        });
+      } else {
+        await tx.device.create({
+          data: {
             brand: deviceBrand,
             model: deviceModel,
             serialNumber: deviceSerial,
-            status: "OFFLINE"
+            status: "OFFLINE",
+            customerId: newCustomer.id,
+            loanId: activeLoan.id
           }
-        },
-        loans: {
-          create: {
-            loanAmount: initialOutstanding,
-            downPayment: 0,
-            interest: 0,
-            processingFee: 0,
-            emiAmount: 0,
-            dueDate: 1,
-            outstandingAmount: initialOutstanding,
-            remainingInstallments: 0,
-            status: "ACTIVE"
-          }
-        }
-      },
-      include: {
-        devices: true,
-        loans: true
+        });
       }
+
+      return tx.customer.findUnique({
+        where: { id: newCustomer.id },
+        include: { devices: true, loans: true }
+      });
     });
+    
     res.json(customer);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
