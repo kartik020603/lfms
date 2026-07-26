@@ -18,9 +18,11 @@ export default function CustomersPage() {
     deviceBrand: '', deviceModel: '', deviceSerial: '', outstandingAmount: ''
   });
 
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://lfms-api.vercel.app';
+
   const fetchData = async () => {
     try {
-      const custRes = await fetch('http://localhost:4000/api/customers');
+      const custRes = await fetch(`${API_URL}/api/customers`);
       const custData = await custRes.json();
       setCustomers(custData);
     } catch (e) {
@@ -35,7 +37,7 @@ export default function CustomersPage() {
   const handleAddCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await fetch('http://localhost:4000/api/customers', {
+      await fetch(`${API_URL}/api/customers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
@@ -51,7 +53,7 @@ export default function CustomersPage() {
   const handleEditCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await fetch(`http://localhost:4000/api/customers/${currentCustomer.id}`, {
+      await fetch(`${API_URL}/api/customers/${currentCustomer.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -81,7 +83,7 @@ export default function CustomersPage() {
   const handleLockUnlock = async (deviceId: string, isRestricted: boolean) => {
     try {
       const action = isRestricted ? 'unlock' : 'lock';
-      await fetch(`http://localhost:4000/api/devices/${deviceId}/${action}`, {
+      await fetch(`${API_URL}/api/devices/${deviceId}/${action}`, {
         method: 'POST'
       });
       fetchData();

@@ -11,9 +11,11 @@ export default function PaymentsPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
 
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://lfms-api.vercel.app';
+
   const fetchData = async () => {
     try {
-      const custRes = await fetch('http://localhost:4000/api/customers');
+      const custRes = await fetch(`${API_URL}/api/customers`);
       const custData = await custRes.json();
       setCustomers(custData);
       
@@ -37,7 +39,7 @@ export default function PaymentsPage() {
     
     setIsProcessing(true);
     try {
-      const res = await fetch('http://localhost:4000/api/payments', {
+      const res = await fetch(`${API_URL}/api/payments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -3,10 +3,11 @@ import React, { useEffect, useState } from 'react';
 
 export default function Dashboard() {
   const [stats, setStats] = useState<any>(null);
+  const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://lfms-api.vercel.app';
 
   const fetchData = async () => {
     try {
-      const statsRes = await fetch('http://localhost:4000/api/dashboard/stats');
+      const statsRes = await fetch(`${API_URL}/api/dashboard/stats`);
       const statsData = await statsRes.json();
       setStats(statsData);
     } catch (e) {
