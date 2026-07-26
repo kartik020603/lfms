@@ -133,6 +133,41 @@ app.put('/api/customers/:id', async (req, res) => {
 });
 
 // === DEVICE MANAGEMENT ===
+app.get('/api/devices/unassigned', async (req, res) => {
+  try {
+    const devices = await prisma.device.findMany({
+      where: { customerId: null },
+      orderBy: { createdAt: 'desc' }
+    });
+    res.json(devices);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.post('/api/devices/:id/assign', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { customerId } = req.body;
+    
+    // Find customer's active loan to link device to it as well
+    const loan = await prisma.loan.findFirst({
+      where: { customerId, status: 'ACTIVE' }
+    });
+
+    const device = await prisma.device.update({
+      where: { id },
+      data: { 
+        customerId,
+        loanId: loan?.id 
+      }
+    });
+    res.json(device);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.post('/api/devices/:id/lock', async (req, res) => {
   try {
     const { id } = req.params;

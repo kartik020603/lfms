@@ -15,7 +15,7 @@ namespace Agent
     {
         private readonly ILogger<Worker> _logger;
         private readonly HttpClient _httpClient;
-        private readonly string _apiEndpoint = "http://localhost:4000/api/devices/heartbeat";
+        private readonly string _apiEndpoint = "https://lfms-api.vercel.app/api/devices/heartbeat";
         private RestrictionForm _restrictionForm;
         private Thread _uiThread;
 
