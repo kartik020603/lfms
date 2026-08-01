@@ -40,8 +40,24 @@ app.get('/api/dashboard/stats', async (req, res) => {
     const loans = await prisma.loan.findMany({ select: { outstandingAmount: true } });
     const totalOutstanding = loans.reduce((sum: any, loan: any) => sum + loan.outstandingAmount, 0);
 
-    const devicesOnline = await prisma.device.count({ where: { status: 'ONLINE' } });
-    const devicesOffline = await prisma.device.count({ where: { status: 'OFFLINE' } });
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+
+    const devicesOnline = await prisma.device.count({ 
+      where: { 
+        status: 'ONLINE',
+        lastSeen: { gte: twoMinutesAgo }
+      } 
+    });
+    
+    const devicesOffline = await prisma.device.count({ 
+      where: { 
+        OR: [
+          { status: 'OFFLINE' },
+          { status: 'ONLINE', lastSeen: { lt: twoMinutesAgo } }
+        ]
+      } 
+    });
+    
     const devicesRestricted = await prisma.device.count({ where: { status: 'RESTRICTED' } });
 
     res.json({
@@ -68,6 +84,16 @@ app.get('/api/customers', async (req, res) => {
       },
       orderBy: { createdAt: 'desc' }
     });
+
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    customers.forEach(customer => {
+      customer.devices.forEach(device => {
+        if (device.status === 'ONLINE' && new Date(device.lastSeen) < twoMinutesAgo) {
+          device.status = 'OFFLINE';
+        }
+      });
+    });
+
     res.json(customers);
   } catch (error) {
     res.status(500).json({ error: 'Internal Server Error' });
@@ -84,6 +110,14 @@ app.get('/api/customers/:id', async (req, res) => {
       }
     });
     if (!customer) return res.status(404).json({ error: "Customer not found" });
+
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    customer.devices.forEach(device => {
+      if (device.status === 'ONLINE' && new Date(device.lastSeen) < twoMinutesAgo) {
+        device.status = 'OFFLINE';
+      }
+    });
+
     res.json(customer);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
@@ -215,6 +249,14 @@ app.get('/api/devices/unassigned', async (req, res) => {
       where: { customerId: null },
       orderBy: { createdAt: 'desc' }
     });
+    
+    const twoMinutesAgo = new Date(Date.now() - 2 * 60 * 1000);
+    devices.forEach(device => {
+      if (device.status === 'ONLINE' && new Date(device.lastSeen) < twoMinutesAgo) {
+        device.status = 'OFFLINE';
+      }
+    });
+
     res.json(devices);
   } catch (error: any) {
     res.status(500).json({ error: error.message });
