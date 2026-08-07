@@ -168,6 +168,11 @@ export default function CustomersPage() {
                               device.status === 'OFFLINE' ? 'bg-gray-100 text-gray-700' :
                               'bg-red-100 text-red-700'
                             }`}>{device.status}</span>
+                            {device.status === 'OFFLINE' && device.lastSeen && (
+                              <span className="text-[10px] text-slate-500 font-medium mt-0.5">
+                                Last online: {new Date(device.lastSeen).toLocaleString()}
+                              </span>
+                            )}
                           </div>
                         ) : 'No Device'}
                       </td>

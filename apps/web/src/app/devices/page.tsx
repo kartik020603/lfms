@@ -111,12 +111,19 @@ export default function DevicesPage() {
                 <td className="p-4">{d.brand} {d.model}</td>
                 <td className="p-4">{new Date(d.createdAt).toLocaleDateString()}</td>
                 <td className="p-4">
-                  <span className={`px-2 py-1 rounded text-xs font-bold ${
-                    d.status === 'ONLINE' ? 'bg-green-100 text-green-700' : 
-                    d.status === 'RESTRICTED' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
-                  }`}>
-                    {d.status}
-                  </span>
+                  <div className="flex flex-col gap-1 items-start">
+                    <span className={`px-2 py-1 rounded text-xs font-bold ${
+                      d.status === 'ONLINE' ? 'bg-green-100 text-green-700' : 
+                      d.status === 'RESTRICTED' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'
+                    }`}>
+                      {d.status}
+                    </span>
+                    {d.status === 'OFFLINE' && d.lastSeen && (
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        Last online: {new Date(d.lastSeen).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td className="p-4">
                   <button 
